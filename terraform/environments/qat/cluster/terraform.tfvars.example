@@ -1,0 +1,5 @@
+aws_region = "us-east-1"
+
+# Replace with the public IP/CIDR used by your Terraform and kubectl operator.
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]
+availability_zones                   = ["us-east-1a", "us-east-1b"]

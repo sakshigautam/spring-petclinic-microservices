@@ -21,3 +21,13 @@ target/
 generated/
 
 **/.DS_Store
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+**/terraform.tfvars
+**/terraform.tfvars.json
+**/override.tf
+**/override.tf.json
