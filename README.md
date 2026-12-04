@@ -284,9 +284,9 @@ that could be used to implement the Pet Clinic then please join the community th
 
 ## Deploying to AWS EKS with Terraform
 
-Terraform configuration for AWS networking, EKS, and the PetClinic services is in the [terraform folder](terraform). The `dev`, `qat`, and `prod` environments each have separate cluster and application roots; shared infrastructure and Kubernetes resources are implemented as modules.
+Terraform configuration for AWS networking and EKS is in the [terraform folder](terraform). The PetClinic Kubernetes resources are plain YAML manifests in the [kubernetes folder](kubernetes), with separate deployment files for `dev`, `qat`, and `prod`.
 
-See the [Terraform deployment guide](terraform/README.md) for prerequisites, environment setup, apply/destroy commands, and optional GenAI credentials.
+See the [deployment guide](terraform/README.md) for prerequisites, environment setup, and apply/destroy commands.
 
 ## Contributing
 

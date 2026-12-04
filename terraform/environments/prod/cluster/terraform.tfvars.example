@@ -1,5 +1,16 @@
-aws_region = "us-east-1"
+aws_region   = "us-east-1"
+environment  = "prod"
+cluster_name = "petclinic-prod"
 
 # Replace with the public IP/CIDR used by your Terraform and kubectl operator.
 cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"]
 availability_zones                   = ["us-east-1a", "us-east-1b"]
+
+vpc_cidr             = "10.40.0.0/16"
+public_subnet_cidrs  = ["10.40.0.0/20", "10.40.16.0/20"]
+private_subnet_cidrs = ["10.40.32.0/20", "10.40.48.0/20"]
+single_nat_gateway   = false
+node_instance_types  = ["m6i.large"]
+node_min_size        = 3
+node_max_size        = 6
+node_desired_size    = 3
