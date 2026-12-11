@@ -144,6 +144,91 @@ pipeline {
 
     }
 
+    
+            stage('Push Docker Images to Docker Hub') {
+                steps {
+                    script {
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: 'dockerhub-credentials',
+                                usernameVariable: 'DOCKERHUB_USERNAME',
+                                passwordVariable: 'DOCKERHUB_TOKEN'
+                            )
+                        ]) {
+            
+                            try {
+                                echo 'Logging in to Docker Hub'
+            
+                                bat '''
+                                    @echo off
+                                    echo %DOCKERHUB_TOKEN% | docker login ^
+                                        --username "%DOCKERHUB_USERNAME%" ^
+                                        --password-stdin
+                                '''
+            
+                                echo 'Discovering PetClinic Docker images'
+            
+                                def images = readFile('petclinic-images.txt')
+                                    .readLines()
+                                    .collect { it.trim() }
+                                    .findAll {
+                                        it &&
+                                        it.toLowerCase().contains('petclinic') &&
+                                        !it.contains('<none>')
+                                    }
+                                    .unique()
+            
+                                for (imageName in images) {
+            
+                                    def separator = imageName.lastIndexOf(':')
+            
+                                    if (separator == -1) {
+                                        error("Image does not have a tag: ${imageName}")
+                                    }
+            
+                                    def repository = imageName.substring(0, separator)
+                                    def sourceTag = imageName.substring(separator + 1)
+            
+                                    def imageShortName = repository.tokenize('/').last()
+                                        .toLowerCase()
+                                        .replaceAll('[^a-z0-9_.-]', '-')
+            
+                                    def targetTag = "${imageShortName}-${sourceTag}-${env.BUILD_NUMBER}"
+            
+                                    def dockerHubImage =
+                                        "${env.DOCKERHUB_USERNAME}/spring-petclinic:${targetTag}"
+            
+                                    echo "Tagging image: ${imageName}"
+                                    echo "Docker Hub image: ${dockerHubImage}"
+            
+                                    bat """
+                                        docker tag "${imageName}" "${dockerHubImage}"
+                                    """
+            
+                                    echo "Pushing image: ${dockerHubImage}"
+            
+                                    bat """
+                                        docker push "${dockerHubImage}"
+                                    """
+                                }
+            
+                                echo 'All PetClinic images pushed successfully to Docker Hub'
+            
+                            } finally {
+                                echo 'Logging out from Docker Hub'
+            
+                                bat(
+                                    returnStatus: true,
+                                    script: 'docker logout'
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+    
+
     post {
         success {
             echo 'CI Pipeline completed successfully!'
