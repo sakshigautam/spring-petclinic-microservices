@@ -1,0 +1,113 @@
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imagePullPolicy: IfNotPresent
+
+createNamespace: false
+
+services:
+  config-server:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-config-server
+      tag: "latest"
+    port: 8888
+  discovery-server:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-discovery-server
+      tag: "latest"
+    port: 8761
+  customers-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-customers-service
+      tag: "latest"
+    port: 8081
+  visits-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-visits-service
+      tag: "latest"
+    port: 8082
+  vets-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-vets-service
+      tag: "latest"
+    port: 8083
+  genai-service:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-genai-service
+      tag: "latest"
+    port: 8084
+  api-gateway:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-api-gateway
+      tag: "latest"
+    port: 8080
+  admin-server:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: springcommunity/spring-petclinic-admin-server
+      tag: "latest"
+    port: 9090
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+podAnnotations: {}
+podLabels: {}
+
+probes:
+  startup:
+    enabled: true
+    failureThreshold: 60
+    periodSeconds: 10
+  readiness:
+    enabled: true
+    periodSeconds: 10
+  liveness:
+    enabled: true
+    periodSeconds: 20
+
+gatewayService:
+  type: LoadBalancer
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: petclinic.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+genai:
+  existingSecret: ""
+  createSecret: false
+  openaiApiKey: ""
+  azureOpenAiKey: ""
+  azureOpenAiEndpoint: ""
+

@@ -1,0 +1,85 @@
+{{- range $name, $service := .Values.services }}
+{{- if $service.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $name }}
+    {{- include "spring-petclinic.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $service.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      annotations:
+        {{- toYaml $.Values.podAnnotations | nindent 8 }}
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        {{- toYaml $.Values.podLabels | nindent 8 }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $service.image.repository }}:{{ $service.image.tag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $service.port }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: docker
+            - name: CONFIG_SERVER_URL
+              value: "http://config-server:8888"
+            {{- if eq $name "genai-service" }}
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-genai" $.Release.Name) $.Values.genai.existingSecret }}
+                  key: OPENAI_API_KEY
+                  optional: true
+            - name: AZURE_OPENAI_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-genai" $.Release.Name) $.Values.genai.existingSecret }}
+                  key: AZURE_OPENAI_KEY
+                  optional: true
+            - name: AZURE_OPENAI_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-genai" $.Release.Name) $.Values.genai.existingSecret }}
+                  key: AZURE_OPENAI_ENDPOINT
+                  optional: true
+            {{- end }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          {{- if $.Values.probes.startup.enabled }}
+          startupProbe:
+            tcpSocket:
+              port: {{ $service.port }}
+            failureThreshold: {{ $.Values.probes.startup.failureThreshold }}
+            periodSeconds: {{ $.Values.probes.startup.periodSeconds }}
+          {{- end }}
+          {{- if $.Values.probes.readiness.enabled }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $service.port }}
+            periodSeconds: {{ $.Values.probes.readiness.periodSeconds }}
+          {{- end }}
+          {{- if $.Values.probes.liveness.enabled }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ $service.port }}
+            periodSeconds: {{ $.Values.probes.liveness.periodSeconds }}
+          {{- end }}
+---
+{{- end }}
+{{- end }}
+
