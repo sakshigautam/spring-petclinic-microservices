@@ -5,19 +5,44 @@ pipeline {
     options {
         timestamps()
         disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
     }
 
     parameters {
-        string(
-            name: 'IMAGE_BUILD_NUMBER',
-            defaultValue: '',
-            description: 'CI Jenkins build number whose Docker images should be deployed'
+        choice(
+            name: 'TARGET_ENV',
+            choices: ['DEV', 'QA', 'PROD'],
+            description: 'Select the target deployment environment'
         )
+
+        string(name: 'CONFIG_SERVER_TAG',
+            defaultValue: 'config-server-latest-15',
+            description: 'Config Server Docker image tag')
+
+        string(name: 'DISCOVERY_SERVER_TAG',
+            defaultValue: 'discovery-server-latest-15',
+            description: 'Discovery Server Docker image tag')
+
+        string(name: 'CUSTOMERS_TAG',
+            defaultValue: 'customers-service-latest-15',
+            description: 'Customers Service Docker image tag')
+
+        string(name: 'VETS_TAG',
+            defaultValue: 'vets-service-latest-15',
+            description: 'Vets Service Docker image tag')
+
+        string(name: 'VISITS_TAG',
+            defaultValue: 'visits-service-latest-15',
+            description: 'Visits Service Docker image tag')
+
+        string(name: 'API_GATEWAY_TAG',
+            defaultValue: 'api-gateway-latest-15',
+            description: 'API Gateway Docker image tag')
     }
 
     environment {
         HELM_RELEASE = 'petclinic'
-        K8S_NAMESPACE = 'petclinic'
+        DOCKERHUB_REPO = 'YOUR_DOCKERHUB_USERNAME/spring-petclinic'
         HELM_CHART = '.\\petclinic'
     }
 
@@ -25,20 +50,81 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out application and Helm charts'
                 checkout scm
             }
         }
 
-        stage('Validate Environment') {
+        stage('Set Deployment Configuration') {
+            steps {
+                script {
+                    def environments = [
+                        DEV: [
+                            namespace: 'petclinic-dev',
+                            values: 'values-dev.yaml'
+                        ],
+                        QA: [
+                            namespace: 'petclinic-qa',
+                            values: 'values-qa.yaml'
+                        ],
+                        PROD: [
+                            namespace: 'petclinic-prod',
+                            values: 'values-prod.yaml'
+                        ]
+                    ]
+
+                    def config = environments[params.TARGET_ENV]
+
+                    if (config == null) {
+                        error("Unsupported environment: ${params.TARGET_ENV}")
+                    }
+
+                    env.K8S_NAMESPACE = config.namespace
+                    env.ENV_VALUES_FILE = config.values
+
+                    echo "Target environment: ${params.TARGET_ENV}"
+                    echo "Kubernetes namespace: ${env.K8S_NAMESPACE}"
+                    echo "Helm values file: ${env.ENV_VALUES_FILE}"
+                }
+            }
+        }
+
+        stage('Validate Inputs') {
+            steps {
+                script {
+                    def tags = [
+                        params.CONFIG_SERVER_TAG,
+                        params.DISCOVERY_SERVER_TAG,
+                        params.CUSTOMERS_TAG,
+                        params.VETS_TAG,
+                        params.VISITS_TAG,
+                        params.API_GATEWAY_TAG
+                    ]
+
+                    tags.each { tag ->
+                        if (!tag?.trim() ||
+                            !(tag ==~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/)) {
+                            error("Invalid Docker image tag: ${tag}")
+                        }
+                    }
+
+                    if (!fileExists("${env.HELM_CHART}\\Chart.yaml")) {
+                        error('Helm chart Chart.yaml was not found.')
+                    }
+
+                    if (!fileExists(env.ENV_VALUES_FILE)) {
+                        error("Environment values file not found: ${env.ENV_VALUES_FILE}")
+                    }
+                }
+            }
+        }
+
+        stage('Validate Tools and Kubernetes') {
             steps {
                 bat '''
-                    @echo off
-                    echo Checking Kubernetes tools...
+                    java -version
+                    docker --version
                     kubectl version --client
                     helm version
-
-                    echo Checking Kubernetes cluster...
                     kubectl cluster-info
                     kubectl get nodes
                 '''
@@ -47,159 +133,153 @@ pipeline {
 
         stage('Validate Helm Chart') {
             steps {
-                echo 'Validating Helm chart'
-
                 bat '''
-                    helm lint %HELM_CHART%
+                    helm lint "%HELM_CHART%" -f "%ENV_VALUES_FILE%"
+                    helm template "%HELM_RELEASE%" "%HELM_CHART%" ^
+                        --namespace "%K8S_NAMESPACE%" ^
+                        -f "%ENV_VALUES_FILE%"
                 '''
             }
         }
 
-        stage('Deploy Using Helm') {
+        stage('Production Approval') {
+            when {
+                expression {
+                    params.TARGET_ENV == 'PROD'
+                }
+            }
             steps {
                 script {
+                    timeout(time: 15, unit: 'MINUTES') {
+                        input(
+                            message: """
+Approve PRODUCTION deployment?
 
-                    if (!params.IMAGE_BUILD_NUMBER?.trim()) {
-                        error('Please provide the CI build number to deploy.')
+Environment: ${params.TARGET_ENV}
+Namespace: ${env.K8S_NAMESPACE}
+
+Config Server: ${params.CONFIG_SERVER_TAG}
+Discovery Server: ${params.DISCOVERY_SERVER_TAG}
+Customers: ${params.CUSTOMERS_TAG}
+Vets: ${params.VETS_TAG}
+Visits: ${params.VISITS_TAG}
+API Gateway: ${params.API_GATEWAY_TAG}
+""",
+                            ok: 'Approve Production Deployment',
+                            submitter: 'prod-approvers',
+                            submitterParameter: 'APPROVED_BY'
+                        )
                     }
+                    echo "Production deployment approved by ${env.APPROVED_BY}"
+                }
+            }
+        }
 
-                    def buildTag = params.IMAGE_BUILD_NUMBER.trim()
-
-                    echo "Deploying CI build: ${buildTag}"
-
-                    // Replace these names with the exact
-                    // image names generated by your CI pipeline.
-
+        stage('Deploy with Helm') {
+            steps {
+                script {
                     def imageTags = [
-                        'config-server' :
-                            "config-server-latest-${buildTag}",
-
-                        'discovery-server' :
-                            "discovery-server-latest-${buildTag}",
-
-                        'customers-service' :
-                            "customers-service-latest-${buildTag}",
-
-                        'vets-service' :
-                            "vets-service-latest-${buildTag}",
-
-                        'visits-service' :
-                            "visits-service-latest-${buildTag}",
-
-                        'api-gateway' :
-                            "api-gateway-latest-${buildTag}"
+                        'config-server': params.CONFIG_SERVER_TAG,
+                        'discovery-server': params.DISCOVERY_SERVER_TAG,
+                        'customers-service': params.CUSTOMERS_TAG,
+                        'vets-service': params.VETS_TAG,
+                        'visits-service': params.VISITS_TAG,
+                        'api-gateway': params.API_GATEWAY_TAG
                     ]
 
-                    def helmOverrides = []
-
+                    def overrides = []
                     imageTags.each { service, tag ->
-                        helmOverrides.add(
-                            "--set services.${service}.image.tag=${tag}"
+                        overrides.add(
+                            "--set-string services.${service}.image.tag=${tag}"
                         )
                     }
 
-                    def overrideArgs = helmOverrides.join(' ')
+                    def overrideArgs = overrides.join(' ')
 
-                    // Check whether a previous release exists.
-                    def releaseExists = bat(
+                    def previousRelease = bat(
                         returnStatus: true,
                         script: '''
                             @echo off
-                            helm status %HELM_RELEASE% -n %K8S_NAMESPACE% >nul 2>&1
+                            helm status "%HELM_RELEASE%" ^
+                                --namespace "%K8S_NAMESPACE%" >nul 2>&1
                         '''
                     ) == 0
 
                     try {
-
-                        echo 'Deploying application with Helm'
+                        echo "Deploying to ${params.TARGET_ENV}"
 
                         bat """
-                            helm upgrade --install %HELM_RELEASE% %HELM_CHART% ^
-                                --namespace %K8S_NAMESPACE% ^
+                            helm upgrade --install "%HELM_RELEASE%" "%HELM_CHART%" ^
+                                --namespace "%K8S_NAMESPACE%" ^
                                 --create-namespace ^
+                                -f "%ENV_VALUES_FILE%" ^
                                 ${overrideArgs} ^
                                 --wait ^
                                 --timeout 10m
                         """
 
-                        echo 'Helm deployment completed'
+                        echo 'Checking Kubernetes rollout status'
 
-                    } catch (Exception deployError) {
+                        bat '''
+                            kubectl rollout status deployment --all ^
+                                --namespace "%K8S_NAMESPACE%" ^
+                                --timeout=300s
 
-                        echo 'Deployment failed. Starting rollback.'
+                            kubectl get deployments -n "%K8S_NAMESPACE%"
+                            kubectl get pods -n "%K8S_NAMESPACE%"
+                            kubectl get services -n "%K8S_NAMESPACE%"
+                        '''
 
-                        if (releaseExists) {
+                        echo 'Deployment and rollout verification successful'
 
-                            echo 'Rolling back to previous Helm revision'
+                    } catch (Exception deploymentError) {
+
+                        echo "Deployment or health verification failed: ${deploymentError}"
+
+                        if (previousRelease) {
+                            echo 'Rolling back to the previous Helm revision'
 
                             def rollbackStatus = bat(
                                 returnStatus: true,
                                 script: '''
-                                    @echo off
-                                    helm rollback %HELM_RELEASE% 0 ^
-                                        --namespace %K8S_NAMESPACE% ^
+                                    helm rollback "%HELM_RELEASE%" 0 ^
+                                        --namespace "%K8S_NAMESPACE%" ^
                                         --wait ^
                                         --timeout 10m
                                 '''
                             )
 
                             if (rollbackStatus != 0) {
-                                error(
-                                    'Deployment failed and Helm rollback also failed. Manual investigation is required.'
-                                )
+                                error('Deployment failed and Helm rollback also failed. Manual investigation is required.')
                             }
 
-                            echo 'Rollback completed successfully'
-
+                            echo 'Rollback completed'
                         } else {
-
-                            echo 'No previous release exists. Initial installation failed.'
+                            echo 'No previous Helm release exists. This was an initial installation.'
                         }
 
-                        throw deployError
+                        throw deploymentError
                     }
                 }
             }
         }
-
-        stage('Verify Deployment') {
-            steps {
-                echo 'Verifying Kubernetes deployment'
-
-                bat '''
-                    @echo off
-
-                    helm status %HELM_RELEASE% -n %K8S_NAMESPACE%
-
-                    kubectl get deployments -n %K8S_NAMESPACE%
-
-                    kubectl get pods -n %K8S_NAMESPACE%
-
-                    kubectl get services -n %K8S_NAMESPACE%
-
-                    kubectl rollout status deployment ^
-                        --all ^
-                        -n %K8S_NAMESPACE% ^
-                        --timeout=300s
-                '''
-            }
-        }
-
     }
 
     post {
-
         success {
-            echo 'CD Pipeline completed successfully!'
-            echo 'Spring PetClinic deployed using Helm.'
+            echo "CD deployment successful: ${params.TARGET_ENV}"
         }
 
         failure {
-            echo 'CD Pipeline failed. Check deployment and rollback logs.'
+            echo "CD pipeline failed for ${params.TARGET_ENV}. Check logs and deployment status."
+        }
+
+        aborted {
+            echo 'CD pipeline was aborted or approval was not completed.'
         }
 
         always {
-            echo 'CD Pipeline execution finished.'
+            echo 'CD pipeline execution finished.'
         }
     }
 }
