@@ -42,8 +42,9 @@ pipeline {
 
     environment {
         HELM_RELEASE = 'petclinic'
-        DOCKERHUB_REPO = 'YOUR_DOCKERHUB_USERNAME/spring-petclinic'
         HELM_CHART = '.\\helm\\spring-petclinic'
+        TARGET_CLUSTER = 'minikube'
+        MINIKUBE_PROFILE = 'petclinic'
     }
 
     stages {
@@ -118,13 +119,32 @@ pipeline {
             }
         }
 
-        stage('Validate Tools and Kubernetes') {
+        stage('Prepare Minikube') {
             steps {
                 bat '''
+                    @echo off
                     java -version
                     docker --version
+                    minikube version
                     kubectl version --client
                     helm version
+
+                    minikube status -p "%MINIKUBE_PROFILE%" >nul 2>&1
+                    if errorlevel 1 (
+                        echo Starting Minikube profile "%MINIKUBE_PROFILE%"...
+                        minikube start -p "%MINIKUBE_PROFILE%" --driver=docker
+                        if errorlevel 1 exit /b 1
+                    )
+
+                    minikube update-context -p "%MINIKUBE_PROFILE%"
+                    if errorlevel 1 exit /b 1
+                    kubectl config use-context "%MINIKUBE_PROFILE%"
+                    if errorlevel 1 exit /b 1
+                    for /f "delims=" %%i in ('kubectl config current-context') do if /i not "%%i"=="%MINIKUBE_PROFILE%" exit /b 1
+
+                    echo Using target cluster: %TARGET_CLUSTER%
+                    echo Using Minikube profile/context: %MINIKUBE_PROFILE%
+                    minikube status -p "%MINIKUBE_PROFILE%"
                     kubectl cluster-info
                     kubectl get nodes
                 '''
@@ -193,6 +213,7 @@ API Gateway: ${params.API_GATEWAY_TAG}
                             "--set-string services.${service}.image.tag=${tag}"
                         )
                     }
+                    overrides.add('--set-string gatewayService.type=NodePort')
 
                     def overrideArgs = overrides.join(' ')
 
