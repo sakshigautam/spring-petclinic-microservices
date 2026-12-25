@@ -1,0 +1,37 @@
+# QA environment overrides.
+createNamespace: false
+
+services:
+  config-server:
+    replicaCount: 1
+  discovery-server:
+    replicaCount: 1
+  customers-service:
+    replicaCount: 2
+  visits-service:
+    replicaCount: 2
+  vets-service:
+    replicaCount: 2
+  genai-service:
+    replicaCount: 1
+  api-gateway:
+    replicaCount: 2
+  admin-server:
+    replicaCount: 1
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 384Mi
+  limits:
+    cpu: 750m
+    memory: 768Mi
+
+podLabels:
+  environment: qa
+
+gatewayService:
+  type: LoadBalancer
+
+ingress:
+  enabled: false

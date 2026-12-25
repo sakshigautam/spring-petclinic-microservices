@@ -1,0 +1,37 @@
+# Production environment overrides.
+createNamespace: false
+
+services:
+  config-server:
+    replicaCount: 2
+  discovery-server:
+    replicaCount: 2
+  customers-service:
+    replicaCount: 3
+  visits-service:
+    replicaCount: 3
+  vets-service:
+    replicaCount: 3
+  genai-service:
+    replicaCount: 2
+  api-gateway:
+    replicaCount: 3
+  admin-server:
+    replicaCount: 2
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+podLabels:
+  environment: prod
+
+gatewayService:
+  type: LoadBalancer
+
+ingress:
+  enabled: false

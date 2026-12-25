@@ -6,6 +6,22 @@ Install into a dedicated namespace:
 helm install petclinic ./helm/spring-petclinic --namespace petclinic --create-namespace
 ```
 
+Environment-specific values are available for Dev, QA, and Prod:
+
+```sh
+helm upgrade --install petclinic ./helm/spring-petclinic \
+  --namespace petclinic-dev --create-namespace \
+  -f ./helm/spring-petclinic/values-dev.yaml
+
+helm upgrade --install petclinic ./helm/spring-petclinic \
+  --namespace petclinic-qa --create-namespace \
+  -f ./helm/spring-petclinic/values-qa.yaml
+
+helm upgrade --install petclinic ./helm/spring-petclinic \
+  --namespace petclinic-prod --create-namespace \
+  -f ./helm/spring-petclinic/values-prod.yaml
+```
+
 The chart enables the Config Server, Discovery Server, business services, API gateway, and admin server. The API gateway is exposed with a `LoadBalancer` by default.
 
 To use an ingress instead:

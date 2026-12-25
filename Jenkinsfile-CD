@@ -43,7 +43,7 @@ pipeline {
     environment {
         HELM_RELEASE = 'petclinic'
         DOCKERHUB_REPO = 'YOUR_DOCKERHUB_USERNAME/spring-petclinic'
-        HELM_CHART = '.\\petclinic'
+        HELM_CHART = '.\\helm\\spring-petclinic'
     }
 
     stages {
@@ -60,15 +60,15 @@ pipeline {
                     def environments = [
                         DEV: [
                             namespace: 'petclinic-dev',
-                            values: 'values-dev.yaml'
+                            values: '.\\helm\\spring-petclinic\\values-dev.yaml'
                         ],
                         QA: [
                             namespace: 'petclinic-qa',
-                            values: 'values-qa.yaml'
+                            values: '.\\helm\\spring-petclinic\\values-qa.yaml'
                         ],
                         PROD: [
                             namespace: 'petclinic-prod',
-                            values: 'values-prod.yaml'
+                            values: '.\\helm\\spring-petclinic\\values-prod.yaml'
                         ]
                     ]
 

@@ -1,0 +1,37 @@
+# Development environment overrides.
+createNamespace: false
+
+services:
+  config-server:
+    replicaCount: 1
+  discovery-server:
+    replicaCount: 1
+  customers-service:
+    replicaCount: 1
+  visits-service:
+    replicaCount: 1
+  vets-service:
+    replicaCount: 1
+  genai-service:
+    replicaCount: 1
+  api-gateway:
+    replicaCount: 1
+  admin-server:
+    replicaCount: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podLabels:
+  environment: dev
+
+gatewayService:
+  type: LoadBalancer
+
+ingress:
+  enabled: false
